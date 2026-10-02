@@ -1,5 +1,5 @@
 // cache-bust 2026-05-12: force fresh CF Pages content hash (prior upload corrupted)
-import { initFirebase, isFirstRun, readSettings, readPeople, readTasks, readCategories, readAllSchedule, readEvents, writeCompletion, removeCompletion, writeTask, pushTask, pushEvent, writeEvent, removeEvent, writePerson, onConnectionChange, onCompletions, onEvents, onScheduleDay, onMultipliers, onSettings, readOnce, multiUpdate, onAllMessages, writeMessage, markMessageSeen, removeMessage, writeBankToken, markBankTokenUsed, removeBankToken, readBank, readRewards, writeMultiplier, removeMessagesByEntryKey, removeLatestBankToken, readKitchenPlan, readKitchenRecipes, writeKitchenPlanSlot, removeKitchenPlanSlot, pushKitchenRecipe, writeKitchenRecipe, removeKitchenRecipe, readKitchenLists, pushKitchenItem, readIcalFeeds, writeIcalFeedLastSync } from './shared/firebase.js';
+import { initFirebase, isFirstRun, readSettings, readPeople, readTasks, readCategories, readAllSchedule, claimScheduleTopUp, readEvents, writeCompletion, removeCompletion, writeTask, pushTask, pushEvent, writeEvent, removeEvent, writePerson, onConnectionChange, onCompletions, onEvents, onScheduleDay, onMultipliers, onSettings, readOnce, multiUpdate, onAllMessages, writeMessage, markMessageSeen, removeMessage, writeBankToken, markBankTokenUsed, removeBankToken, readBank, readRewards, writeMultiplier, removeMessagesByEntryKey, removeLatestBankToken, readKitchenPlan, readKitchenRecipes, writeKitchenPlanSlot, removeKitchenPlanSlot, pushKitchenRecipe, writeKitchenRecipe, removeKitchenRecipe, readKitchenLists, pushKitchenItem, readIcalFeeds, writeIcalFeedLastSync } from './shared/firebase.js';
 import { initBottomNav, renderHeader, renderEmptyState, renderTaskCard, renderTimeHeader, renderPersonHeader, renderCelebration, renderUndoToast, renderTaskDetailSheet, renderBottomSheet, renderEventBubble, renderEventDetailSheet, renderEventForm, renderAddMenu, initOfflineBanner, initBell, showConfirm, showToast, applyDataColors, renderBanner, renderFab, renderSectionHead, renderDashboardSkeleton, renderErrorState, renderComingUp, renderDashboardTile, renderFamilyProgressStrip, getWeatherGlyph, renderMealDetailSheet, renderWeatherSheet, renderRepeatSheet, renderTaskForm, renderChipPicker, bindChipPicker, openIcalUrlSubsheet, openEventPhotoSourceSheet, openEventQuickAddSheet, openCookMode, openVoteSheet, openDatePicker } from './shared/components.js';
 import { fetchWeather, fetchForecast } from './shared/weather.js';
 import { resizeImageForUpload, renderConfirmRow, openMonthClarificationSheet } from './shared/ai-helpers.js';
@@ -11,7 +11,7 @@ const KITCHEN_WORKER_URL = 'https://kitchen-import.jordin-jansky.workers.dev';
 import { isComplete, filterByPerson, filterEventsByPerson, getEventsForDate, getEventsForRange, sortEvents, dayProgress, getOverdueEntries, getOverdueCooldownTaskIds, isAllDone, sortEntries, groupBySectionsTOD, normalizeTaskGrouping } from './shared/state.js';
 import { bindTaskRowGesture, closeTaskSheet as closeTaskSheetShared, startLongPressTimer, recordTap, withButtonLock, bindEscapeToClose } from './shared/dom-helpers.js';
 import { basePoints, dailyScore, dailyPossible, gradeDisplay, computeRollover } from './shared/scoring.js';
-import { buildScheduleUpdates, getRotationOwner, rebuildSingleTaskSchedule } from './shared/scheduler.js';
+import { buildScheduleUpdates, getRotationOwner, rebuildSingleTaskSchedule, needsScheduleTopUp } from './shared/scheduler.js';
 import { silentAutoResubscribe } from './shared/push-client.js';
 import { readNotificationPrefs, writePushSubscription as writePushSubscriptionFb, readRecipeImage } from './shared/firebase.js';
 
@@ -127,6 +127,8 @@ let activePerson = linkedPerson
     : linkedPerson.savedFilter !== undefined ? linkedPerson.savedFilter : null)
   : null;
 let completions = {};
+let scheduleNeedsTopUp = false; // set by loadData from the full schedule it already reads
+let topUpInFlight = false;
 let viewEntries = {};     // entries for viewDate
 let overdueItems = [];
 let multipliers = {};
@@ -282,6 +284,7 @@ async function loadData() {
   const allSched = await readAllSchedule();
   overdueItems = getOverdueEntries(allSched || {}, completions, today, tasks, { includeCompleted: true });
   suppressedCooldownTaskIds = getOverdueCooldownTaskIds(allSched || {}, completions, tasks, today);
+  scheduleNeedsTopUp = needsScheduleTopUp(allSched, tasks, settings);
 }
 
 async function render() {
@@ -3663,6 +3666,27 @@ async function runRollover() {
   }
 }
 
+// The schedule only grows when it is rebuilt (task save / admin button), so it
+// ran dry 90 days after the last rebuild. Extend it on open when it gets short.
+async function topUpSchedule() {
+  if (topUpInFlight || !scheduleNeedsTopUp) return;
+  topUpInFlight = true;
+  try {
+    if (!(await claimScheduleTopUp())) return; // another device is already on it
+    const [allSched, comps] = await Promise.all([readAllSchedule(), readOnce('completions')]);
+    // A fully expired schedule has nothing for today either — include it.
+    const todayEmpty = !Object.keys((allSched || {})[today] || {}).some(k => !k.startsWith('_'));
+    const updates = buildScheduleUpdates(tasks, people, settings, comps || {}, allSched || {}, todayEmpty ? { includeToday: true } : undefined, catsObj);
+    await multiUpdate(updates);
+    await loadData();
+    render();
+  } catch (err) {
+    console.error('[schedule top-up]', err);
+  } finally {
+    topUpInFlight = false;
+  }
+}
+
 // ══════════════════════════════════════════
 // iCal feed sync — cooldown-gated, fire-and-forget
 // ══════════════════════════════════════════
@@ -3740,6 +3764,7 @@ await loadData();
 // listeners will trigger debouncedRender; run render immediately for first paint
 render();
 runRollover(); // fire-and-forget, don't block UI
+topUpSchedule(); // fire-and-forget, no-op unless the schedule is running short
 syncIcalFeeds(); // fire-and-forget, cooldown-gated
 
 

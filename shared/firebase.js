@@ -161,6 +161,21 @@ export async function multiUpdate(updates) {
   await getDb().ref().update(prefixed);
 }
 
+/**
+ * Claim the right to extend the schedule. Several devices can open the app at
+ * once; only the one whose transaction commits does the rebuild. The claim
+ * expires so a rebuild that crashed is retried later. Returns true if claimed.
+ */
+export async function claimScheduleTopUp(ttlMs = 6 * 60 * 60 * 1000) {
+  await ready();
+  const now = Date.now();
+  const result = await ref('meta/scheduleTopUp').transaction((cur) => {
+    if (cur && cur.at && now - cur.at < ttlMs) return; // someone else has it — abort
+    return { at: now };
+  });
+  return result.committed;
+}
+
 // --- Typed data helpers ---
 
 /**

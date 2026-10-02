@@ -1026,6 +1026,44 @@ export function rebuildSingleTaskSchedule(taskId, task, anchorDate, existingSche
 }
 
 // ============================================================
+// Schedule coverage (auto top-up)
+// ============================================================
+
+/**
+ * Last date the generator has placed recurring (daily/weekly/monthly) work on,
+ * or null. One-time tasks and events are ignored — a dedicated date far in the
+ * future must not make an almost-exhausted schedule look healthy.
+ */
+export function scheduleCoverageEnd(schedule, tasks) {
+  let last = null;
+  for (const [dk, day] of Object.entries(schedule || {})) {
+    if (last && dk <= last) continue;
+    for (const [ek, entry] of Object.entries(day || {})) {
+      if (ek.startsWith('_') || !entry || entry.type === 'event') continue;
+      const rot = entry.rotationType || tasks?.[entry.taskId]?.rotation;
+      if (rot && rot !== 'once') { last = dk; break; }
+    }
+  }
+  return last;
+}
+
+/**
+ * True when the schedule reaches fewer than minDaysAhead days past today and
+ * there is recurring work to place. The schedule only grows when something
+ * triggers a rebuild, so without this it silently runs dry 90 days after the
+ * last task save.
+ */
+export function needsScheduleTopUp(schedule, tasks, settings, minDaysAhead = 30) {
+  const hasRecurring = Object.values(tasks || {}).some(
+    t => t.status === 'active' && t.owners?.length > 0 && t.rotation !== 'once'
+  );
+  if (!hasRecurring) return false;
+  const today = todayKey(settings?.timezone || 'America/Chicago');
+  const end = scheduleCoverageEnd(schedule, tasks);
+  return !end || end < addDays(today, minDaysAhead);
+}
+
+// ============================================================
 // Schedule write orchestration
 // ============================================================
 
