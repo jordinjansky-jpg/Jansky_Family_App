@@ -844,7 +844,7 @@
         const ek = notesSaveBtn.dataset.entryKey;
         const dk = notesSaveBtn.dataset.dateKey;
         if (ek && dk) {
-          await multiUpdate({ [`schedule/${dk}/${ek}/notes`]: noteValue });
+          await multiUpdate({ [`schedule/${dk}/${ek}/notes`]: noteValue, [`schedule/${dk}/${ek}/notesEdited`]: noteValue ? true : null });
           if (schedule[dk]?.[ek]) schedule[dk][ek].notes = noteValue;
         }
         const notesText = document.getElementById('notesText');

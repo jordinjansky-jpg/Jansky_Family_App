@@ -558,7 +558,7 @@ export function generateSchedule(tasks, people, settings, completions, existingS
       if (!existingSchedule[dk]) continue;
       const cleaned = {};
       for (const [ek, entry] of Object.entries(existingSchedule[dk])) {
-        if (completedKeys.has(ek) || isUserPinnedEntry(entry, tasks[entry.taskId])) {
+        if (completedKeys.has(ek) || isUserPinnedEntry(entry)) {
           cleaned[ek] = entry;
         }
         // drop everything else — it'll be regenerated
@@ -663,13 +663,16 @@ export function generateSchedule(tasks, people, settings, completions, existingS
 /**
  * An entry the user explicitly shaped — schedule rebuilds must not destroy it.
  * Markers: move flow (movedFromDate), delegation (delegatedFromName), points
- * slider override, or a per-entry note edited away from the task's own note.
+ * slider override, or a per-entry note the user wrote (notesEdited — set by the
+ * note editors). Don't infer this by comparing entry.notes to task.notes: entries
+ * copy the task's notes when generated, so editing a task's notes would make
+ * every future entry look user-edited and freeze it on the old task config.
  */
-function isUserPinnedEntry(entry, task) {
+function isUserPinnedEntry(entry) {
   if (!entry) return false;
   if (entry.movedFromDate || entry.delegatedFromName) return true;
   if (entry.pointsOverride != null) return true;
-  if (task && entry.notes && entry.notes !== task.notes) return true;
+  if (entry.notesEdited) return true;
   return false;
 }
 
@@ -957,7 +960,7 @@ export function rebuildSingleTaskSchedule(taskId, task, anchorDate, existingSche
     for (const [ek, entry] of Object.entries(dayEntries)) {
       if (entry.taskId !== taskId) continue;
       if (completions && completions[ek]) continue;
-      if (isUserPinnedEntry(entry, task)) continue;
+      if (isUserPinnedEntry(entry)) continue;
       updates[`schedule/${dk}/${ek}`] = null;
     }
   }
@@ -970,7 +973,7 @@ export function rebuildSingleTaskSchedule(taskId, task, anchorDate, existingSche
     const cleaned = {};
     for (const [ek, entry] of Object.entries(dayEntries)) {
       // Keep entries from other tasks, plus completed/user-pinned entries for this task
-      if (entry.taskId !== taskId || (completions && completions[ek]) || isUserPinnedEntry(entry, task)) {
+      if (entry.taskId !== taskId || (completions && completions[ek]) || isUserPinnedEntry(entry)) {
         cleaned[ek] = entry;
       }
     }
@@ -1071,13 +1074,16 @@ export function needsScheduleTopUp(schedule, tasks, settings, minDaysAhead = 30)
  * Build the schedule and return the Firebase multi-update payload.
  * This is the function pages call to trigger schedule regeneration.
  *
- * Returns an object of { 'schedule/YYYY-MM-DD': { entries } | null }
- * for all future dates. null values clear dates with no entries.
+ * Returns { 'schedule/YYYY-MM-DD/entryKey': entry | null } — one path per
+ * changed entry, not per day. Writing whole day nodes meant any entry another
+ * device added, moved or delegated between our read and our write was silently
+ * overwritten. Entries we kept as-is are not rewritten at all, and entries we
+ * never saw are left alone.
  */
 export function buildScheduleUpdates(tasks, people, settings, completions, existingSchedule, options, categories) {
   const { clearPast = false } = options || {};
   const newSchedule = generateSchedule(tasks, people, settings, completions, existingSchedule, options, categories);
-  const updates = {};
+  const target = {}; // dateKey -> the entries that date should end up with
 
   // Optionally clear past dates. Completed entries are KEPT — they anchor
   // completion records, snapshots, and tracker history. Only uncompleted
@@ -1091,17 +1097,27 @@ export function buildScheduleUpdates(tasks, people, settings, completions, exist
       for (const [ek, entry] of Object.entries(existingSchedule[dk] || {})) {
         if (completions && completions[ek]) kept[ek] = entry;
       }
-      updates[`schedule/${dk}`] = Object.keys(kept).length > 0 ? kept : null;
+      target[dk] = kept;
     }
   }
 
   for (const [dateKey, entries] of Object.entries(newSchedule)) {
-    const hasEntries = Object.keys(entries).length > 0;
-    // A past-date placement may collide with a clearPast node built above —
+    // A past-date placement may collide with a clearPast date built above —
     // merge rather than overwrite so kept completed entries survive.
-    const prior = updates[`schedule/${dateKey}`];
-    const merged = prior && typeof prior === 'object' ? { ...prior, ...entries } : entries;
-    updates[`schedule/${dateKey}`] = (hasEntries || (prior && Object.keys(prior).length > 0)) ? merged : null;
+    target[dateKey] = target[dateKey] ? { ...target[dateKey], ...entries } : entries;
+  }
+
+  const updates = {};
+  for (const [dk, entries] of Object.entries(target)) {
+    const existingDay = existingSchedule?.[dk] || {};
+    for (const [ek, entry] of Object.entries(entries)) {
+      const before = existingDay[ek];
+      if (before === entry || (before && JSON.stringify(before) === JSON.stringify(entry))) continue;
+      updates[`schedule/${dk}/${ek}`] = entry;
+    }
+    for (const ek of Object.keys(existingDay)) {
+      if (!(ek in entries)) updates[`schedule/${dk}/${ek}`] = null;
+    }
   }
 
   return updates;

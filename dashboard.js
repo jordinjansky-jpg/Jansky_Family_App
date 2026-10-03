@@ -3134,7 +3134,7 @@ function bindTaskSheetEvents(entryKey, dateKey) {
     const dk = notesSaveBtn.dataset.dateKey;
     if (ek && dk) {
       try {
-        await multiUpdate({ [`schedule/${dk}/${ek}/notes`]: noteValue });
+        await multiUpdate({ [`schedule/${dk}/${ek}/notes`]: noteValue, [`schedule/${dk}/${ek}/notesEdited`]: noteValue ? true : null });
       } catch (err) {
         console.error('[notes]', err);
         showToast("Couldn't save — try again");
@@ -3459,7 +3459,10 @@ function openTaskForm(taskId = null, savedState = null) {
       await writeTask(taskId, updated);
       tasks[taskId] = updated;
       const allSched = await readAllSchedule() || {};
-      const futureUpdates = buildScheduleUpdates(tasks, people, settings, completions, allSched, { includeToday: true }, catsObj);
+      // Fresh read: a completion made on another device since our last load would otherwise look
+      // uncompleted, get stripped, and regenerate under a new key (orphaning the completion).
+      const freshComp = await readOnce('completions') || {};
+      const futureUpdates = buildScheduleUpdates(tasks, people, settings, freshComp, allSched, { includeToday: true }, catsObj);
       await multiUpdate(futureUpdates);
     } else {
       // Create path
@@ -3498,7 +3501,8 @@ function openTaskForm(taskId = null, savedState = null) {
         await multiUpdate(schedUpdates);
       }
       const allSched = await readAllSchedule() || {};
-      const futureUpdates = buildScheduleUpdates(tasks, people, settings, completions, allSched, undefined, catsObj);
+      const freshComp = await readOnce('completions') || {};
+      const futureUpdates = buildScheduleUpdates(tasks, people, settings, freshComp, allSched, undefined, catsObj);
       await multiUpdate(futureUpdates);
     }
 
