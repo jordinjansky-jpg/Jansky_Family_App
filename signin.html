@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Sign this device in">
+  <meta name="theme-color" content="#141413">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="icon" href="/app-icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/app-icon.png">
+  <title>Sign in</title>
+  <link rel="stylesheet" href="styles/base.css">
+  <link rel="stylesheet" href="styles/layout.css">
+  <link rel="stylesheet" href="styles/components.css">
+  <link rel="stylesheet" href="styles/responsive.css">
+</head>
+<body>
+  <main class="app-shell" id="app"></main>
+
+  <!-- Firebase SDK (database is only here because initFirebase() needs it) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script type="module">
+    import { initFirebase, awaitAuth } from './shared/firebase.js';
+    import { renderErrorState, renderEmptyState } from './shared/components.js';
+    import { escapeHtml } from './shared/utils.js';
+    import { applyTheme, resolveTheme } from './shared/theme.js';
+    import { GOOGLE_CLIENT_ID, startGoogleSignIn, takeGoogleAnswer, safeReturnPath, isIosHomeScreenApp } from './shared/google-signin.js';
+
+    applyTheme(resolveTheme());
+    const root = document.getElementById('app');
+    const returnPath = safeReturnPath(new URLSearchParams(location.search).get('return'));
+    const safariHint = isIosHomeScreenApp() ? ` If this keeps happening, open ${location.host} in Safari instead.` : '';
+    const ask = (title, message, back = returnPath) => renderErrorState(root, {
+      title, message, retry: () => startGoogleSignIn(back), retryLabel: 'Sign in with Google',
+    });
+
+    const answer = takeGoogleAnswer();
+    initFirebase();
+    try {
+      await awaitAuth();
+      const auth = firebase.auth();
+      if (answer?.idToken) {
+        await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(answer.idToken));
+        location.replace(answer.returnPath);
+      } else if (answer) {
+        ask("Sign-in didn't finish", 'Nothing was changed. Try it again.' + safariHint, answer.returnPath);
+      } else if (auth.currentUser?.email) {
+        root.innerHTML = renderEmptyState('', 'This device is ready', `Signed in as ${escapeHtml(auth.currentUser.email)}.`);
+      } else if (!GOOGLE_CLIENT_ID) {
+        root.innerHTML = renderEmptyState('', 'Sign-in is not turned on yet', 'Nothing to do here for now.');
+      } else {
+        ask('Sign this device in', 'Do it once and this device stays signed in.');
+      }
+    } catch (err) {
+      console.error('[signin]', err?.code || err);
+      ask("Sign-in didn't finish", 'Check your connection and try again.' + safariHint);
+    }
+  </script>
+</body>
+</html>

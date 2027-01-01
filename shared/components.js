@@ -1456,10 +1456,10 @@ export function renderEmptyState(icon, title, subtitle = '', options = {}) {
  * Render an error state into a DOM element.
  * Spec §5.19: title, optional message, optional retry callback.
  * root: HTMLElement to write into
- * options: { title, message, retry }
+ * options: { title, message, retry, retryLabel }
  */
-export function renderErrorState(root, { title = 'Something went wrong', message = 'Check your connection and try again.', retry } = {}) {
-  const retryBtn = retry ? `<button class="error-state__retry" type="button" id="errorStateRetry">Try again</button>` : '';
+export function renderErrorState(root, { title = 'Something went wrong', message = 'Check your connection and try again.', retry, retryLabel = 'Try again' } = {}) {
+  const retryBtn = retry ? `<button class="error-state__retry" type="button" id="errorStateRetry">${esc(retryLabel)}</button>` : '';
   root.innerHTML = `<div class="error-state">
     <span class="error-state__icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
     <h3 class="error-state__title">${esc(title)}</h3>

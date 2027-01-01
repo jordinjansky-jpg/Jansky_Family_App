@@ -6,7 +6,7 @@ Vanilla JS family task manager evolving into a Skylight-style family hub. No fra
 - **Frontend:** Vanilla JS (ES modules), HTML, CSS — no framework, no bundler
 - **Database:** Firebase Realtime Database — compat SDK via CDN (`firebase.` global, not modular imports)
 - **Hosting:** Cloudflare Pages — auto-deploys on `git push origin main`
-- **Auth:** Cloudflare Zero Trust — Google Sign-In at `dashboard.jansky.app`. `functions/api/session.js` (Pages Function) trades that sign-in for a Firebase user with the `family` claim; `docs/database.rules.json` is the source copy of the database rules (pasted into the Firebase console by hand, not deployed from here)
+- **Auth:** Cloudflare Zero Trust — Google Sign-In at `dashboard.jansky.app`. That guards the page only. The database has its own lock: `signin.html` signs the device in with Google, and the rules let in approved emails. `docs/database.rules.json` is a template of those rules with placeholder emails (the real ones live only in the Firebase console)
 - **Worker:** `workers/kitchen-import.js` — Cloudflare Worker for AI features (Claude Haiku)
 - **Styling:** 13 modular CSS files by responsibility, themed via JS at runtime
 
@@ -78,11 +78,12 @@ Do not skip these based on familiarity. Design drift happens when DESIGN.md is n
 ├── setup.html                    ← First-run wizard
 ├── sw.js / manifest.json         ← PWA service worker + manifest
 ├── serve.js / dev.bat            ← Local dev server (Playwright testing only)
-├── functions/api/session.js      ← Cloudflare Pages Function: Access sign-in → Firebase family sign-in
+├── signin.html                   ← Google sign-in for the database (also shows if this device is ready)
 ├── workers/kitchen-import.js     ← Cloudflare Worker — AI categorize, recipe import, future handlers
 ├── shared/
 │   ├── firebase.js               ← ONLY module that touches DB (~25 exports)
 │   ├── access-gate.js            ← "Not signed in" page shown when the database refuses a device
+│   ├── google-signin.js          ← Full-page Google redirect (no popups, for home screen apps)
 │   ├── components.js             ← All reusable HTML + form-system primitives (~4,000 lines)
 │   ├── scheduler.js              ← Schedule generation — rotation, cooldown, load balancing (~1,000 lines)
 │   ├── scoring.js                ← Points formula, grades, streaks, snapshots (~600 lines)

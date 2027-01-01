@@ -1,8 +1,8 @@
 {
   "rules": {
     "rundown": {
-      ".read": "auth != null && auth.token.family === true",
-      ".write": "auth != null && auth.token.family === true"
+      ".read": "auth != null && auth.token.email_verified === true && (auth.token.email === 'PARENT_ONE' || auth.token.email === 'PARENT_TWO')",
+      ".write": "auth != null && auth.token.email_verified === true && (auth.token.email === 'PARENT_ONE' || auth.token.email === 'PARENT_TWO')"
     },
     "rundown-dev": {
       ".read": "auth != null",

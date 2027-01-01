@@ -40,57 +40,21 @@ export function initFirebase() {
   return db;
 }
 
-// Family sign-in. /api/session (functions/api/session.js) turns the Cloudflare
-// Access sign-in this visitor already has into a Firebase user carrying the
-// `family` claim the database rules require. Firebase persists that user, so
-// later loads (and offline ones) skip the round trip.
-//
-// Falls back to anonymous when the exchange isn't available: local dev, or
-// production before its secrets are set. Anonymous users can reach rundown-dev
-// only, once docs/database.rules.json is live.
-const isFamilyUser = (user) => !!user && user.uid.startsWith('family-');
-
+// Google sign-in (signin.html) leaves a persisted Firebase user; the database
+// rules let in approved emails only. Everyone else stays anonymous, which
+// reaches rundown-dev and nothing more once docs/database.rules.json is live.
 async function signIn() {
   const auth = firebase.auth();
   const existing = await new Promise((resolve, reject) => {
     const stop = auth.onAuthStateChanged((user) => { stop(); resolve(user); }, reject);
   });
-  if (isFamilyUser(existing)) return;
-
-  const token = await requestFamilyToken();
-  if (token) {
-    try {
-      await auth.signInWithCustomToken(token);
-      return;
-    } catch (err) {
-      console.warn('[Firebase] Family sign-in failed, continuing without it:', err?.code || err);
-    }
-  }
   if (!existing) await auth.signInAnonymously();
 }
 
-async function requestFamilyToken() {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
-  try {
-    const res = await fetch('/api/session', { method: 'POST', signal: ctrl.signal });
-    if (!res.ok) return null;
-    return (await res.json()).token || null;
-  } catch {
-    return null; // offline, timed out, or an expired Access session redirected us
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// The rules refused us: show a page-level message instead of a blank screen.
-// Retry drops the stale Firebase user so the next load signs in from scratch.
+// The rules refused us: show the sign-in page instead of a blank screen.
 function handleDenied(err) {
   if (!/permission_denied/i.test(`${err?.code} ${err?.message}`)) return;
-  import('./access-gate.js').then((m) => m.showAccessGate(async () => {
-    await firebase.auth().signOut().catch(() => {});
-    location.reload();
-  }));
+  import('./access-gate.js').then((m) => m.showAccessGate(firebase.auth().currentUser?.email || null));
 }
 
 /**
