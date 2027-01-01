@@ -6,7 +6,7 @@
 
 // The project's public web client ID (Firebase → Authentication → Google).
 // Not a secret. Empty until Google sign-in is turned on.
-export const GOOGLE_CLIENT_ID = '';
+export const GOOGLE_CLIENT_ID = '876304971688-osrli50e3e6fkcuk4nst4bd8fqpgqmbl.apps.googleusercontent.com';
 
 const PENDING_KEY = 'dr-signin-pending';
 const MAX_AGE_MS = 10 * 60 * 1000;
