@@ -39,7 +39,7 @@
   <script>if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');</script>
 
   <script type="module">
-    import { gradedSnapshots, hasRedeemed } from './shared/fresh-start.js';
+    import { FRESH_START, gradedSnapshots, hasRedeemed } from './shared/fresh-start.js';
     import { initFirebase, isFirstRun, readSettings, writeSettings, readPeople, readTasks, readCategories, readCompletions, readAllSchedule, readAllSnapshots, readAllStreaks, readAllAchievements, onConnectionChange, writePerson, writeCompletion, onAllMessages, writeMessage, markMessageSeen, removeMessage, writeBankToken, markBankTokenUsed, readBank, writeMultiplier, readAllBalanceAnchors, readAllMessages, readMultipliers, readRewards, readAchievementDefs, writeAchievement, readAllActivityEarnings } from './shared/firebase.js';
     import { renderNavBar, initNavMore, initBottomNav, renderHeader, renderEmptyState, renderErrorState, renderBottomSheet, openDeviceThemeSheet, initOfflineBanner, initBell, initBanner, applyDataColors, renderScoreCard, renderSectionHead, renderPersonAvatar, renderAchievementBadge, renderSendMessageSheet, bindSendMessageSheet, renderHeatmap, readScoreboardCustomize } from './shared/components.js';
     import { applyTheme, loadCachedTheme, defaultThemeConfig, resolveTheme, applyTextSize, applyCategoryIconTone } from './shared/theme.js';
@@ -94,7 +94,14 @@
     const wEnd = weekEnd(today);
     const mStart = monthStart(today);
     const mEnd = monthEnd(today);
-    const y12Start = addDays(today, -365);
+    // Nothing before the fresh start counts, so no range may begin earlier.
+    const sinceFreshStart = (dateKey) => (dateKey < FRESH_START ? FRESH_START : dateKey);
+    const y12Start = sinceFreshStart(addDays(today, -365));
+    // SB4 follow-up: Today/Week/Month are the *current, in-progress* period —
+    // a freshly-started week at 0% shouldn't read as a punitive "F" any more
+    // than Today does. Show progress (%) for these; keep the letter grade only
+    // for Year, once it has a month of days behind it.
+    const isLivePeriod = (p) => p !== 'year' || y12Start > addDays(today, -30);
     const wPrevStart = addDays(wStart, -7); // Monday of last week
     const wPrevEnd = addDays(wStart, -1);   // Sunday of last week
 
@@ -397,11 +404,6 @@
       }
 
       const periodLabelMap = { today: 'today', week: 'this week', month: 'this month', year: 'this year' };
-      // SB4 follow-up: Today/Week/Month are the *current, in-progress* period —
-      // a freshly-started week at 0% shouldn't read as a punitive "F" any more
-      // than Today does. Show progress (%) for these; keep the letter grade only
-      // for Year (a long, mostly-elapsed retrospective window).
-      const isLivePeriod = (p) => p === 'today' || p === 'week' || p === 'month';
       const trendArrowFamily = (dir) => {
         if (!dir) return '';
         const points = dir === 'up'
@@ -533,7 +535,7 @@
       // ── Category Leaders (2+ people only) ──
       const customPrefsForCL = readScoreboardCustomize(linkedPerson ? { person: linkedPerson } : null);
       if (board.length >= 2 && customPrefsForCL.sections.categoryLeaders) {
-        const clDates = { today: [today, today], week: [wStart, today], month: [addDays(today, -29), today], year: [y12Start, today] };
+        const clDates = { today: [today, today], week: [sinceFreshStart(wStart), today], month: [sinceFreshStart(addDays(today, -29)), today], year: [y12Start, today] };
         const [clStart, clEnd] = clDates[selectedPeriod];
         const allCatData = {};
         for (const b of board) {
@@ -624,8 +626,8 @@
 
       const periodDates = {
         today: [today, today],
-        week:  [wStart, today],
-        month: [addDays(today, -29), today],
+        week:  [sinceFreshStart(wStart), today],
+        month: [sinceFreshStart(addDays(today, -29)), today],
         year:  [y12Start, today],
       };
       const [dStart, dEnd] = periodDates[selectedPeriod];
@@ -722,10 +724,10 @@
       // ── Build sheet HTML ──
       let html = `<div class="sb-drilldown">`;
 
-      // Header — name with inline grade badge. Today is live → neutral % (no
-      // punitive letter grade); retrospective periods keep the letter + colour.
+      // Header — name with inline grade badge. Live periods show a neutral %,
+      // same as the card that opened this sheet.
       const inlineBadge = grade.possible > 0
-        ? (selectedPeriod === 'today'
+        ? (isLivePeriod(selectedPeriod)
             ? `<span class="grade-badge grade-badge--neutral grade-badge--sm sb-drilldown__inline-grade">${esc(grade.percentage)}%</span>`
             : `<span class="grade-badge grade-badge--${esc(gd.tier)} grade-badge--sm sb-drilldown__inline-grade">${esc(gd.grade)}</span>`)
         : '';

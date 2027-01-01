@@ -101,6 +101,7 @@
 }
 .app-header__status.is-active { background: var(--success); }
 .app-header__icon-btn {
+  position: relative; /* anchors the bell's count */
   width: 40px;
   height: 40px;
   display: inline-flex;

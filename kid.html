@@ -255,7 +255,8 @@
                 amount: achDef.reward.amount, rewardId: null, entryKey: null,
                 seen: true, createdAt: firebase.database.ServerValue.TIMESTAMP, createdBy: 'system'
               });
-              balance += achDef.reward.amount;
+              // No balance += here: writing the message fires the onMessages
+              // listener, which already recalculates the balance with it.
             }
             awarded++;
           }

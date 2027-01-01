@@ -1,6 +1,8 @@
 // firebase.js — Firebase init, connection status, typed read/write helpers (v2)
 // No DOM access. Pure data layer. (A refused read hands off to access-gate.js.)
 
+import { calculateBalance } from './scoring.js';
+
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDNQxQ0UB1muam2yNrUr8fBIYzUjGIxHuM",
   authDomain: "jansky-home.firebaseapp.com",
@@ -764,6 +766,15 @@ export function onAllMessages(callback) {
 
 export async function readBalanceAnchor(personId) {
   return readOnce(`balanceAnchors/${personId}`);
+}
+
+/** A person's spendable points right now (same math as Rewards and Scores). */
+export async function readBalance(personId) {
+  const [snapshots, messages, anchor, multipliers, earnings, settings] = await Promise.all([
+    readAllSnapshots(), readMessages(personId), readBalanceAnchor(personId),
+    readMultipliers(), readActivityEarnings(personId), readSettings(),
+  ]);
+  return calculateBalance(personId, snapshots, messages, anchor, multipliers, settings?.timezone, { [personId]: earnings }).balance;
 }
 
 export async function readAllBalanceAnchors() {

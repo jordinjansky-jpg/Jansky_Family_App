@@ -127,6 +127,14 @@
     const mainContent = document.getElementById('mainContent');
     mainContent.style.display = '';
 
+    // AC5: all timer math uses server-corrected time. Timestamps written by
+    // one device are compared against another's clock — a skewed device used
+    // to bake the error into accumulatedMs permanently on pause.
+    // Must sit above the first render(), which needs it when a timer is running.
+    let _serverTimeOffset = 0;
+    onServerTimeOffset((v) => { _serverTimeOffset = v; });
+    const nowMs = () => Date.now() + _serverTimeOffset;
+
     // ── Header ──
     initOfflineBanner(onConnectionChange);
 
@@ -454,13 +462,6 @@
       const formatter = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: tz });
       return formatter.format(d);
     }
-
-    // AC5: all timer math uses server-corrected time. Timestamps written by
-    // one device are compared against another's clock — a skewed device used
-    // to bake the error into accumulatedMs permanently on pause.
-    let _serverTimeOffset = 0;
-    onServerTimeOffset((v) => { _serverTimeOffset = v; });
-    const nowMs = () => Date.now() + _serverTimeOffset;
 
     // AC13: noon in the FAMILY timezone for a date key (manual entries used
     // device-local noon, landing on the wrong day for far-offset devices).

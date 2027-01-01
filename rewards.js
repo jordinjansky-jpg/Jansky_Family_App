@@ -87,7 +87,11 @@ async function init() {
       '<div id="personChipMount"></div>'
     );
     document.getElementById('fabMount').innerHTML = renderFab();
-    initBell(() => people, () => rewardsObj || {}, onAllMessages, {
+    initBell(() => people, () => rewardsObj || {}, (bellCallback) => onAllMessages((msgs) => {
+      allMessages = msgs || {};
+      refreshApprovalsBanner();
+      bellCallback(msgs);
+    }), {
       writeMessageFn: writeMessage,
       markMessageSeenFn: markMessageSeen,
       removeMessageFn: removeMessage,
@@ -188,7 +192,7 @@ function buildHistoryEntries(personId, allowedTypes, groupFilter) {
 function render() {
   document.getElementById('app').innerHTML =
     renderBalanceZone() +
-    renderApprovalsBanner() +
+    `<div id="approvalsBannerMount">${renderApprovalsBanner()}</div>` +
     renderFamilyBanner() +
     renderTabsHtml() +
     `<div id="rewardsContent"></div>`;
@@ -368,6 +372,13 @@ function renderApprovalsBanner() {
       <button class="btn btn--ghost btn--sm" id="bannerReviewBtn" type="button">Review</button>
     </div>
   </div>`;
+}
+
+// Redraw just the banner, so a request handled here, from the bell or on the
+// other parent's phone doesn't leave it saying one is still waiting.
+function refreshApprovalsBanner() {
+  const mount = document.getElementById('approvalsBannerMount');
+  if (mount) mount.innerHTML = renderApprovalsBanner();
 }
 
 function renderTabsHtml() {

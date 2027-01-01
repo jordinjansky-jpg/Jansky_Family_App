@@ -4019,8 +4019,6 @@ function openItemAddField() {
     return;
   }
 
-  keepAddFieldOpen = true;
-
   const wrap = document.createElement('div');
   wrap.className = 'item-add-wrap';
   wrap.innerHTML = `<input class="item-add-field" id="itemAddField" type="text"
@@ -4031,7 +4029,7 @@ function openItemAddField() {
 
   async function addItem() {
     const name = field.value.trim();
-    if (!name) { keepAddFieldOpen = false; wrap.remove(); return; }
+    if (!name) { field.blur(); return; }
     if (!activeListId) return;
     field.value = '';
     field.placeholder = '✓ Added';
@@ -4051,11 +4049,11 @@ function openItemAddField() {
 
   field.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); addItem(); }
-    if (e.key === 'Escape') { keepAddFieldOpen = false; wrap.remove(); }
+    if (e.key === 'Escape') { field.value = ''; field.blur(); }
   });
   field.addEventListener('blur', () => {
     if (!field.isConnected) return;
-    if (!field.value.trim()) { keepAddFieldOpen = false; wrap.remove(); }
+    if (!field.value.trim()) wrap.remove();
   });
 }
 

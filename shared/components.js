@@ -4220,7 +4220,7 @@ export function renderBellDropdown({ pendingRequests = [], recentActivity = [], 
       : `${personName(req.personId)} wants ${esc(reward.name || 'a reward')}${archived}`;
     const subtitle = isUseRequest
       ? 'From their saved rewards'
-      : `${Math.abs(req.amount)} pts &middot; Balance: ${req.balance} pts`;
+      : `${Math.abs(req.amount)} pts${req.balance == null ? '' : ` &middot; Has ${req.balance.toLocaleString()} pts`}`;
     const approveClass = isUseRequest ? 'bell-approve-use' : 'bell-approve';
     const denyClass = isUseRequest ? 'bell-deny-use' : 'bell-deny';
     html += `<div class="bell-dropdown__item bell-dropdown__item--pending" data-msg-id="${esc(req.id)}" data-person-id="${esc(req.personId)}">
@@ -4963,13 +4963,30 @@ export function initBell(getPeople, getRewards, onAllMessagesFn, { writeMessageF
         if (!msgs) continue;
         for (const [msgId, msg] of Object.entries(msgs)) {
           if ((msg.type === 'redemption-request' || msg.type === 'use-request') && !msg.seen) {
-            pendingRequests.push({ ...msg, id: msgId, personId: pid, balance: '\u2014' });
+            pendingRequests.push({ ...msg, id: msgId, personId: pid, balance: null });
           } else if (msg.type !== 'redemption-request' && msg.type !== 'use-request') {
             recentActivity.push({ ...msg, id: msgId, personId: pid });
           }
         }
       }
       recentActivity.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      // What each kid had before asking: open requests are already taken off
+      // their balance, so add them back. If the read fails, just leave it out.
+      // (Loaded here, not imported at the top, so a device still holding an
+      // older firebase.js loses this number instead of the whole page.)
+      const buyRequests = pendingRequests.filter(r => r.type === 'redemption-request');
+      if (buyRequests.length > 0) {
+        try {
+          const { readBalance } = await import('./firebase.js');
+          await Promise.all([...new Set(buyRequests.map(r => r.personId))].map(async (pid) => {
+            const own = buyRequests.filter(r => r.personId === pid);
+            const held = own.reduce((sum, r) => sum + Math.abs(r.amount || 0), 0);
+            const balance = await readBalance(pid) + held;
+            own.forEach(r => { r.balance = balance; });
+          }));
+        } catch (err) { console.warn('[bell] balance unavailable:', err); }
+      }
 
       // Read all kids' banks in parallel for the summary section
       const kids = people.filter(p => p.role === 'child');

@@ -215,7 +215,9 @@
         const weekEnd = addDays(viewWeekStart, 6);
         const m1 = MONTH_NAMES[monthNumber(viewWeekStart) - 1];
         const m2 = monthNumber(viewWeekStart) !== monthNumber(weekEnd) ? ' – ' + MONTH_NAMES[monthNumber(weekEnd) - 1] : '';
-        navLabel = `${m1}${m2} ${yearNumber(viewWeekStart)}`;
+        const y1 = yearNumber(viewWeekStart);
+        const y2 = yearNumber(weekEnd);
+        navLabel = `${m1}${y1 !== y2 ? ` ${y1}` : ''}${m2} ${y2}`;
         const todayWeekStart = weekStartForDay(today, weekStartDay);
         isCurrentPeriod = viewWeekStart === todayWeekStart;
       } else {
