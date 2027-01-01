@@ -1,5 +1,5 @@
 // firebase.js — Firebase init, connection status, typed read/write helpers (v2)
-// No DOM access. Pure data layer.
+// No DOM access. Pure data layer. (A refused read hands off to access-gate.js.)
 
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDNQxQ0UB1muam2yNrUr8fBIYzUjGIxHuM",
@@ -21,7 +21,7 @@ let authReadyPromise = null;
 /**
  * Initialize Firebase. Must be called after Firebase SDK scripts are loaded
  * (firebase-app-compat, firebase-database-compat, firebase-auth-compat).
- * Returns the database reference. Anonymous sign-in starts in the background;
+ * Returns the database reference. Sign-in starts in the background;
  * all read/write helpers below await it before touching the DB.
  */
 export function initFirebase() {
@@ -32,18 +32,69 @@ export function initFirebase() {
   }
   db = firebase.database();
 
-  // Anonymous sign-in. Firebase Auth persists the user to localStorage,
-  // so subsequent loads reuse the same anon UID without a network round trip.
-  authReadyPromise = firebase.auth().signInAnonymously().catch((err) => {
-    console.error('[Firebase] Anonymous auth failed:', err);
+  authReadyPromise = signIn().catch((err) => {
+    console.error('[Firebase] Sign-in failed:', err);
     throw err;
   });
 
   return db;
 }
 
+// Family sign-in. /api/session (functions/api/session.js) turns the Cloudflare
+// Access sign-in this visitor already has into a Firebase user carrying the
+// `family` claim the database rules require. Firebase persists that user, so
+// later loads (and offline ones) skip the round trip.
+//
+// Falls back to anonymous when the exchange isn't available: local dev, or
+// production before its secrets are set. Anonymous users can reach rundown-dev
+// only, once docs/database.rules.json is live.
+const isFamilyUser = (user) => !!user && user.uid.startsWith('family-');
+
+async function signIn() {
+  const auth = firebase.auth();
+  const existing = await new Promise((resolve, reject) => {
+    const stop = auth.onAuthStateChanged((user) => { stop(); resolve(user); }, reject);
+  });
+  if (isFamilyUser(existing)) return;
+
+  const token = await requestFamilyToken();
+  if (token) {
+    try {
+      await auth.signInWithCustomToken(token);
+      return;
+    } catch (err) {
+      console.warn('[Firebase] Family sign-in failed, continuing without it:', err?.code || err);
+    }
+  }
+  if (!existing) await auth.signInAnonymously();
+}
+
+async function requestFamilyToken() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch('/api/session', { method: 'POST', signal: ctrl.signal });
+    if (!res.ok) return null;
+    return (await res.json()).token || null;
+  } catch {
+    return null; // offline, timed out, or an expired Access session redirected us
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The rules refused us: show a page-level message instead of a blank screen.
+// Retry drops the stale Firebase user so the next load signs in from scratch.
+function handleDenied(err) {
+  if (!/permission_denied/i.test(`${err?.code} ${err?.message}`)) return;
+  import('./access-gate.js').then((m) => m.showAccessGate(async () => {
+    await firebase.auth().signOut().catch(() => {});
+    location.reload();
+  }));
+}
+
 /**
- * Resolve when anonymous auth is ready. Pages don't need to call this directly —
+ * Resolve when auth is ready. Pages don't need to call this directly —
  * all read/write helpers await it internally — but it's exported for callers
  * that want to gate UI on auth readiness.
  */
@@ -77,8 +128,13 @@ async function ready() {
  */
 export async function readOnce(path) {
   await ready();
-  const snapshot = await ref(path).once('value');
-  return snapshot.val();
+  try {
+    const snapshot = await ref(path).once('value');
+    return snapshot.val();
+  } catch (err) {
+    handleDenied(err);
+    throw err;
+  }
 }
 
 /**
@@ -92,7 +148,7 @@ export function onValue(path, callback) {
     if (cancelled) return;
     const r = ref(path);
     const handler = (snapshot) => callback(snapshot.val());
-    r.on('value', handler);
+    r.on('value', handler, handleDenied);
     detach = () => r.off('value', handler);
   });
   return () => {

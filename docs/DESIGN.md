@@ -529,6 +529,8 @@ renderErrorState(root, {
 ```
 Never dumps raw error objects. Debug details available only in Admin → Advanced → Debug.
 
+**Not signed in** (`shared/access-gate.js`): when the database refuses a device, the whole page is replaced by one error state with a single Try again, which signs in from scratch. No nav, FAB or header, because nothing behind them can load.
+
 ### 5.20 Toast
 - 48px tall. Bottom-center on phone (`bottom: calc(--nav-height + 16px)`), top-right on tablet.
 - Variants: success, info, error.

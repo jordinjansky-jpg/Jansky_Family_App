@@ -6,7 +6,7 @@ Vanilla JS family task manager evolving into a Skylight-style family hub. No fra
 - **Frontend:** Vanilla JS (ES modules), HTML, CSS — no framework, no bundler
 - **Database:** Firebase Realtime Database — compat SDK via CDN (`firebase.` global, not modular imports)
 - **Hosting:** Cloudflare Pages — auto-deploys on `git push origin main`
-- **Auth:** Cloudflare Zero Trust — Google Sign-In at `dashboard.jansky.app`
+- **Auth:** Cloudflare Zero Trust — Google Sign-In at `dashboard.jansky.app`. `functions/api/session.js` (Pages Function) trades that sign-in for a Firebase user with the `family` claim; `docs/database.rules.json` is the source copy of the database rules (pasted into the Firebase console by hand, not deployed from here)
 - **Worker:** `workers/kitchen-import.js` — Cloudflare Worker for AI features (Claude Haiku)
 - **Styling:** 13 modular CSS files by responsibility, themed via JS at runtime
 
@@ -41,7 +41,7 @@ node serve.js  # → http://localhost:8080
 Production (`dashboard.jansky.app`) is behind Cloudflare Zero Trust — no automated tool can access it.
 
 - **Always** start `node serve.js` then use Playwright against `http://localhost:8080`
-- **Visual / read-only checks:** `http://localhost:8080/` — reads real Firebase data, no write risk
+- **Visual / read-only checks:** `http://localhost:8080/` has no family sign-in, so once the locked rules are live it can't read real data; use `?env=dev`. Before that, loading Home writes real data (snapshots, schedule top-up, calendar sync)
 - **Write testing:** `http://localhost:8080/?env=dev` — isolated `rundown-dev/` path, clearable via orange banner
 - Check port 8080 isn't already bound before starting a second instance
 - **Mobile viewport required:** always set Playwright to 412×915 (Samsung S26 Ultra) before taking any screenshot — `browser_resize` first, then screenshot. The app is phone-first; desktop screenshots miss layout issues. Use Playwright (not chrome-devtools-mcp) for screenshots — chrome-devtools clamps width at ~500px and won't honor narrower viewports.
@@ -78,9 +78,11 @@ Do not skip these based on familiarity. Design drift happens when DESIGN.md is n
 ├── setup.html                    ← First-run wizard
 ├── sw.js / manifest.json         ← PWA service worker + manifest
 ├── serve.js / dev.bat            ← Local dev server (Playwright testing only)
+├── functions/api/session.js      ← Cloudflare Pages Function: Access sign-in → Firebase family sign-in
 ├── workers/kitchen-import.js     ← Cloudflare Worker — AI categorize, recipe import, future handlers
 ├── shared/
 │   ├── firebase.js               ← ONLY module that touches DB (~25 exports)
+│   ├── access-gate.js            ← "Not signed in" page shown when the database refuses a device
 │   ├── components.js             ← All reusable HTML + form-system primitives (~4,000 lines)
 │   ├── scheduler.js              ← Schedule generation — rotation, cooldown, load balancing (~1,000 lines)
 │   ├── scoring.js                ← Points formula, grades, streaks, snapshots (~600 lines)
@@ -103,6 +105,7 @@ Do not skip these based on familiarity. Design drift happens when DESIGN.md is n
 - **Imports:** Always relative paths with `.js` extension — bare imports break without a bundler.
 - **After any write:** `loadData(); render()` — never `location.reload()`.
 - **SW cache:** Bump `CACHE_NAME` in `sw.js` when files are added or renamed.
+- **Public repo:** never commit family emails, secrets or exported data.
 - **Worker deploy:** Not auto-deployed with `git push` — must run `wrangler deploy` separately.
 - **Form pattern:** Compose from `fs-*` primitives in `shared/components.js` — `renderFormFooter`, `renderFormSheetHeader`, `renderDateInput`+`bindDateInput`, `renderTimeInput`, `renderChipPicker`+`bindChipPicker`, `renderEmojiPicker`+`bindEmojiPicker`, `renderColorButton`+`initColorButton`, `renderSwitchToggle`, `renderHelperText`. Sub-sheets: `openIcalUrlSubsheet`, `openEventPhotoSourceSheet`, `openRepeatSubsheet`. Read DESIGN.md §5.23 v2 + §13.13 before building any form.
 

@@ -9,6 +9,8 @@
 // Record every CACHE_NAME bump here so future readers can correlate cache
 // versions to phases/PRs.
 //
+// v378 (2027-01-01) — Family sign-in: /api/session is network-only, and
+//                     shared/access-gate.js is precached.
 // v377 (2026-06-16) — Calendar event form: the "+ End date" chip is now
 //                     context-aware. With no repeat it sets a multi-day span
 //                     (event.endDate) as before; with a repeat active it bounds
@@ -657,7 +659,7 @@
 //                     icons reverted SVG→emoji for consistency (matches admin +
 //                     user rewards). Calendar Customize "Default view" → "Last
 //                     used" full-width + 2×2. Bottom nav + More menu preserve ?env.
-const CACHE_NAME = 'family-hub-v377';
+const CACHE_NAME = 'family-hub-v378';
 
 const APP_SHELL = [
   '/',
@@ -697,6 +699,7 @@ const APP_SHELL = [
   '/styles/responsive.css',
   // JS modules
   '/shared/firebase.js',
+  '/shared/access-gate.js',
   '/shared/scheduler.js',
   '/shared/scoring.js',
   '/shared/state.js',
@@ -750,6 +753,9 @@ self.addEventListener('fetch', (event) => {
       url.hostname.includes('googleapis.com')) {
     return;
   }
+
+  // Sign-in exchange — never cached, never answered from cache
+  if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) return;
 
   // Dynamic kid-mode manifest — returns a kid-specific manifest so
   // "Add to Home Screen" launches kid.html?kid=Name instead of index.html

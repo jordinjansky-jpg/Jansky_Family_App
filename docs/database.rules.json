@@ -1,0 +1,16 @@
+{
+  "rules": {
+    "rundown": {
+      ".read": "auth != null && auth.token.family === true",
+      ".write": "auth != null && auth.token.family === true"
+    },
+    "rundown-dev": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "cleaning": {
+      ".read": false,
+      ".write": false
+    }
+  }
+}
