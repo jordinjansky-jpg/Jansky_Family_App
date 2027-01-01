@@ -15,35 +15,58 @@ const CATEGORY_LIST = [
 const CATEGORY_STR = CATEGORY_LIST.join(', ');
 const CATEGORY_SET = new Set(CATEGORY_LIST);
 
-// ── HMAC auth (shared with client for /push) ──────────────────────────────────
+// ── Who may call /push and /action ────────────────────────────────────────────
+// No shared secret in the app. /push: the caller's own Google sign-in, judged by
+// the database rules, so the family list lives in one place. /action: a ticket
+// this Worker put inside the (encrypted) notification, because the service
+// worker that handles a button tap has no sign-in of its own.
 
-const HMAC_MAX_AGE_MS = 60_000; // 60 sec replay window
+async function isFamily(authHeader, env) {
+  const token = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(authHeader || '')?.[1];
+  if (!token || !env.FIREBASE_DB_URL) return false;
+  const base = env.FIREBASE_DB_URL.replace(/\/$/, '');
+  // The caller's token, never our database secret: the rules must do the judging.
+  const r = await fetch(`${base}/${RUNDOWN_ROOT}/settings/timezone.json?auth=${token}`);
+  return r.ok;
+}
 
-async function verifyPushAuth(authHeader, bodyText, env) {
-  if (!authHeader || !authHeader.startsWith('HMAC v1 ')) return false;
-  if (!env.PUSH_HMAC_SECRET) {
-    console.error('[push] PUSH_HMAC_SECRET not set');
-    return false;
-  }
-  const token = authHeader.slice('HMAC v1 '.length);
-  const dot = token.indexOf('.');
-  if (dot <= 0) return false;
-  const tsStr = token.slice(0, dot);
-  const sigHex = token.slice(dot + 1);
-  const ts = Number(tsStr);
-  if (!Number.isFinite(ts)) return false;
-  if (Math.abs(Date.now() - ts) > HMAC_MAX_AGE_MS) return false;
+const TICKET_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
+async function signTicket(env, personId, subject, exp) {
+  // Keyed from a secret the Worker already has, so there is none to paste.
   const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(env.PUSH_HMAC_SECRET),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
+    'raw', new TextEncoder().encode(`action-ticket:${env.VAPID_PRIVATE_KEY}`),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
   );
-  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${tsStr}\n${bodyText}`));
-  const expected = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
-  return timingSafeEqual(expected, sigHex);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(JSON.stringify([personId, subject, exp])));
+  return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** What a ticket is good for: one request's Approve/Deny, or one notification's Snooze. */
+function ticketSubject(type, { messageId, tag }) {
+  if ((type === 'approve' || type === 'deny') && messageId) return `message:${messageId}`;
+  if (type === 'snooze' && tag) return `snooze:${tag}`;
+  return null;
+}
+
+/** Add a ticket when the notification has buttons that call /action. */
+async function withTicket(env, personId, payload) {
+  const button = payload?.actions?.map(a => a.action).find(a => ['approve', 'deny', 'snooze'].includes(a));
+  const data = payload?.data || {};
+  const subject = button && ticketSubject(button, { messageId: data.messageId, tag: payload.tag });
+  if (!subject) return payload;
+  const exp = Date.now() + TICKET_MAX_AGE_MS;
+  const ticket = `${exp}.${await signTicket(env, data.personId || personId, subject, exp)}`;
+  return { ...payload, data: { ...data, ticket } };
+}
+
+async function isValidTicket(env, input) {
+  const { type, personId, messageId, payload, ticket } = input || {};
+  const subject = ticketSubject(type, { messageId, tag: payload?.tag });
+  const [expStr, sig] = String(ticket || '').split('.');
+  const exp = Number(expStr);
+  if (!subject || !personId || !sig || !env.VAPID_PRIVATE_KEY || !(exp > Date.now())) return false;
+  return timingSafeEqual(await signTicket(env, personId, subject, exp), sig);
 }
 
 function timingSafeEqual(a, b) {
@@ -1756,9 +1779,8 @@ async function handleEmailMessage(message, env) {
 
 // ── Push notifications ─────────────────────────────────────────────────────────
 
-async function handlePush(input, env, corsHeaders, rawBodyText, authHeader) {
-  const authed = await verifyPushAuth(authHeader, rawBodyText, env);
-  if (!authed) {
+async function handlePush(input, env, corsHeaders, authHeader) {
+  if (!(await isFamily(authHeader, env))) {
     console.warn('[push] auth failed');
     return jsonError('Unauthorized', 401, corsHeaders);
   }
@@ -1798,9 +1820,8 @@ async function handlePush(input, env, corsHeaders, rawBodyText, authHeader) {
 
 // ── Notification actions (Approve / Deny / Snooze) ────────────────────────────
 
-async function handleAction(input, env, corsHeaders, rawBodyText, authHeader) {
-  const authed = await verifyPushAuth(authHeader, rawBodyText, env);
-  if (!authed) {
+async function handleAction(input, env, corsHeaders) {
+  if (!(await isValidTicket(env, input))) {
     console.warn('[action] auth failed');
     return jsonError('Unauthorized', 401, corsHeaders);
   }
@@ -2009,6 +2030,7 @@ async function fanoutPush(env, personId, payload) {
   if (!subsObj || typeof subsObj !== 'object') {
     return { sent: 0, removed: 0, errors: 0, skipped: 'no-devices' };
   }
+  payload = await withTicket(env, personId, payload);
   let sent = 0, removed = 0, errors = 0;
   for (const [hash, sub] of Object.entries(subsObj)) {
     if (!sub?.endpoint || !sub?.p256dh || !sub?.auth) continue;
@@ -2691,10 +2713,10 @@ export default {
 
     const { type, input } = body;
     if (type === 'push') {
-      return handlePush(input, env, CORS, rawBodyText, request.headers.get('Authorization'));
+      return handlePush(input, env, CORS, request.headers.get('Authorization'));
     }
     if (type === 'action') {
-      return handleAction(input, env, CORS, rawBodyText, request.headers.get('Authorization'));
+      return handleAction(input, env, CORS);
     }
     const handler = HANDLERS[type];
     if (handler) {

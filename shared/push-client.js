@@ -2,11 +2,8 @@
 // No DOM access beyond Notification + registration APIs. Imports nowhere else
 // from this codebase, so safe to import in any page.
 
-// Public values — safe to embed. The HMAC secret is technically client-known;
-// see docs/superpowers/specs/2026-05-15-push-notifications-design.md
-// §"Why HMAC and not full auth".
+// Public values, safe to embed.
 const VAPID_PUBLIC_KEY  = 'BPbmg_a26eLIQm-ULLkBYUZbavIiQQlCo932JFzmga_BXGwYlKduLMZn0eW1-UyL-5vv3v28FM5PmJITxRVb6hw';
-const PUSH_HMAC_SECRET  = 'b0c24356297ccd8d448b6a4cd49a84d511f609efe06884bdb68e07eb9099f2c8';
 const WORKER_URL        = 'https://kitchen-import.jordin-jansky.workers.dev';
 
 // ── base64url + hash helpers ──────────────────────────────────────────────────
@@ -131,10 +128,11 @@ export async function silentAutoResubscribe(personId, firebaseHelpers) {
  * `payload` = { title, body, icon?, tag?, data?, actions? }.
  */
 export async function sendNotification(personId, type, payload) {
+  // The Worker checks this sign-in against the database rules (family only).
+  const user = firebase.auth().currentUser;
+  if (!user?.email) return { ok: false, status: 401 };
   const body = JSON.stringify({ type: 'push', input: { personId, type, payload } });
-  const ts = Date.now();
-  const sigBytes = await hmacSha256Hex(`${ts}\n${body}`);
-  const auth = `HMAC v1 ${ts}.${sigBytes}`;
+  const auth = `Bearer ${await user.getIdToken()}`;
 
   const r = await fetch(WORKER_URL, {
     method: 'POST',
@@ -151,18 +149,6 @@ export async function sendNotification(personId, type, payload) {
 }
 
 // ── Internal ──────────────────────────────────────────────────────────────────
-
-async function hmacSha256Hex(text) {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(PUSH_HMAC_SECRET),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
-}
 
 function describeDevice() {
   const ua = navigator.userAgent;

@@ -9,6 +9,8 @@
 // Record every CACHE_NAME bump here so future readers can correlate cache
 // versions to phases/PRs.
 //
+// v381 (2027-01-01) — Notifications no longer use a shared key: sending checks the
+// Google sign-in, and buttons use a one-request ticket from the notification.
 // v380 (2027-01-01) — Schedule refill judges each chore's own last date, so one
 // recently edited chore no longer hides that the rest have run out.
 // v379 (2027-01-01) — Always check for newer JS/CSS instead of trusting the
@@ -663,7 +665,7 @@
 //                     icons reverted SVG→emoji for consistency (matches admin +
 //                     user rewards). Calendar Customize "Default view" → "Last
 //                     used" full-width + 2×2. Bottom nav + More menu preserve ?env.
-const CACHE_NAME = 'family-hub-v380';
+const CACHE_NAME = 'family-hub-v381';
 
 const APP_SHELL = [
   '/',
@@ -852,7 +854,7 @@ self.addEventListener('notificationclick', (event) => {
 
   // Action buttons go to the Worker via /action; no UI navigation.
   if (action === 'approve' || action === 'deny') {
-    event.waitUntil(postAction({ type: action, personId: data.personId, messageId: data.messageId }));
+    event.waitUntil(postAction({ type: action, personId: data.personId, messageId: data.messageId, ticket: data.ticket }));
     return;
   }
   if (action === 'snooze') {
@@ -864,7 +866,7 @@ self.addEventListener('notificationclick', (event) => {
       tag:   event.notification.tag,
       data,
     };
-    event.waitUntil(postAction({ type: 'snooze', personId: data.personId, payload }));
+    event.waitUntil(postAction({ type: 'snooze', personId: data.personId, payload, ticket: data.ticket }));
     return;
   }
   if (action === 'dismiss') {
@@ -892,22 +894,15 @@ self.addEventListener('notificationclick', (event) => {
   })());
 });
 
-// SW-side helper to call the Worker /action endpoint. HMAC secret embedded
-// here (same as in push-client.js) — same security model.
+// SW-side helper to call the Worker /action endpoint. input.ticket came inside
+// the notification and is good for that one request only.
 async function postAction(input) {
-  const SECRET = 'b0c24356297ccd8d448b6a4cd49a84d511f609efe06884bdb68e07eb9099f2c8';
   const WORKER_URL = 'https://kitchen-import.jordin-jansky.workers.dev';
   const body = JSON.stringify({ type: 'action', input });
-  const ts = Date.now();
-  const keyBytes = new TextEncoder().encode(SECRET);
-  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${ts}\n${body}`));
-  const sigHex = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
-  const auth = `HMAC v1 ${ts}.${sigHex}`;
   try {
     const r = await fetch(WORKER_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': auth },
+      headers: { 'Content-Type': 'application/json' },
       body,
     });
     if (!r.ok) {

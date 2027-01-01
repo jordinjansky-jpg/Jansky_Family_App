@@ -5,11 +5,13 @@
 #   VAPID_PUBLIC_KEY        — Web Push public key (base64url, ~88 chars)
 #   VAPID_PRIVATE_KEY       — Web Push private key (base64url, ~43 chars)
 #   VAPID_SUBJECT           — mailto: URL for VAPID JWT sub claim
-#   PUSH_HMAC_SECRET        — 32-byte hex; shared with client for /push auth
+# (PUSH_HMAC_SECRET is no longer used. Callers prove who they are with their Google sign-in.)
 
 name = "kitchen-import"
 main = "kitchen-import.js"
 compatibility_date = "2024-01-01"
+# Keep variables set in the Cloudflare dashboard when deploying from git.
+keep_vars = true
 
 [triggers]
 crons = ["*/5 * * * *"]
