@@ -9,6 +9,8 @@
 // Record every CACHE_NAME bump here so future readers can correlate cache
 // versions to phases/PRs.
 //
+// v380 (2027-01-01) — Schedule refill judges each chore's own last date, so one
+// recently edited chore no longer hides that the rest have run out.
 // v379 (2027-01-01) — Always check for newer JS/CSS instead of trusting the
 // browser's 4-hour copy. Signing in with Google was undone by an old firebase.js.
 // v378 (2027-01-01) — Google sign-in for the database: precaches
@@ -661,7 +663,7 @@
 //                     icons reverted SVG→emoji for consistency (matches admin +
 //                     user rewards). Calendar Customize "Default view" → "Last
 //                     used" full-width + 2×2. Bottom nav + More menu preserve ?env.
-const CACHE_NAME = 'family-hub-v379';
+const CACHE_NAME = 'family-hub-v380';
 
 const APP_SHELL = [
   '/',

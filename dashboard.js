@@ -11,7 +11,7 @@ const KITCHEN_WORKER_URL = 'https://kitchen-import.jordin-jansky.workers.dev';
 import { isComplete, filterByPerson, filterEventsByPerson, getEventsForDate, getEventsForRange, sortEvents, dayProgress, getOverdueEntries, getOverdueCooldownTaskIds, isAllDone, sortEntries, groupBySectionsTOD, normalizeTaskGrouping } from './shared/state.js';
 import { bindTaskRowGesture, closeTaskSheet as closeTaskSheetShared, startLongPressTimer, recordTap, withButtonLock, bindEscapeToClose } from './shared/dom-helpers.js';
 import { basePoints, dailyScore, dailyPossible, gradeDisplay, computeRollover } from './shared/scoring.js';
-import { buildScheduleUpdates, getRotationOwner, rebuildSingleTaskSchedule, needsScheduleTopUp } from './shared/scheduler.js';
+import { buildScheduleUpdates, getRotationOwner, rebuildSingleTaskSchedule, needsScheduleTopUp, isDayUnfilled } from './shared/scheduler.js';
 import { silentAutoResubscribe } from './shared/push-client.js';
 import { readNotificationPrefs, writePushSubscription as writePushSubscriptionFb, readRecipeImage } from './shared/firebase.js';
 
@@ -3678,8 +3678,8 @@ async function topUpSchedule() {
   try {
     if (!(await claimScheduleTopUp())) return; // another device is already on it
     const [allSched, comps] = await Promise.all([readAllSchedule(), readOnce('completions')]);
-    // A fully expired schedule has nothing for today either — include it.
-    const todayEmpty = !Object.keys((allSched || {})[today] || {}).some(k => !k.startsWith('_'));
+    // An expired schedule has no daily chores for today either — include it.
+    const todayEmpty = isDayUnfilled(allSched, tasks, today);
     const updates = buildScheduleUpdates(tasks, people, settings, comps || {}, allSched || {}, todayEmpty ? { includeToday: true } : undefined, catsObj);
     await multiUpdate(updates);
     await loadData();
