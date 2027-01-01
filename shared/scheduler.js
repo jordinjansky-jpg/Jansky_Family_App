@@ -172,7 +172,7 @@ function generateRotatedEntries(task, taskId, dateKey, balanceCtx) {
     taskId,
     rotationType: task.rotation,
     ownerAssignmentMode: mode,
-    ...(task.notes ? { notes: task.notes } : {})
+    ...(task.notes ? { notes: task.notes, notesEdited: false } : {})
   };
 
   const entries = [];
@@ -493,7 +493,7 @@ function generateDuplicateEntries(task, taskId, dateKey) {
     taskId,
     rotationType: task.rotation,
     ownerAssignmentMode: 'duplicate',
-    ...(task.notes ? { notes: task.notes } : {})
+    ...(task.notes ? { notes: task.notes, notesEdited: false } : {})
   };
 
   for (const ownerId of task.owners) {
@@ -552,13 +552,14 @@ export function generateSchedule(tasks, people, settings, completions, existingS
   // Without this, every rebuild (any task save, cooldown toggle) silently
   // undid moves/delegations made on the dashboard or calendar.
   if (existingSchedule) {
+    const noteCounts = countEntryNotes(existingSchedule);
     existingSchedule = { ...existingSchedule };
     const completedKeys = new Set(Object.keys(completions || {}));
     for (const dk of futureDates) {
       if (!existingSchedule[dk]) continue;
       const cleaned = {};
       for (const [ek, entry] of Object.entries(existingSchedule[dk])) {
-        if (completedKeys.has(ek) || isUserPinnedEntry(entry)) {
+        if (completedKeys.has(ek) || isUserPinnedEntry(entry, tasks[entry.taskId], noteCounts)) {
           cleaned[ek] = entry;
         }
         // drop everything else — it'll be regenerated
@@ -667,12 +668,38 @@ export function generateSchedule(tasks, people, settings, completions, existingS
  * note editors). Don't infer this by comparing entry.notes to task.notes: entries
  * copy the task's notes when generated, so editing a task's notes would make
  * every future entry look user-edited and freeze it on the old task config.
+ *
+ * Entries from before the notesEdited flag have it undefined (generated ones now
+ * get false). For those, a note that differs from the task's is taken as typed by
+ * hand unless it repeats across several of the task's entries, which means it was
+ * copied from an older version of the task's notes.
  */
-function isUserPinnedEntry(entry) {
+const COPIED_NOTE_MIN = 3;
+
+function noteKey(entry) {
+  return JSON.stringify([entry.taskId, entry.notes]);
+}
+
+function countEntryNotes(schedule) {
+  const counts = new Map();
+  for (const day of Object.values(schedule || {})) {
+    for (const entry of Object.values(day || {})) {
+      if (!entry?.taskId || !entry.notes) continue;
+      const k = noteKey(entry);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+  }
+  return counts;
+}
+
+function isUserPinnedEntry(entry, task, noteCounts) {
   if (!entry) return false;
   if (entry.movedFromDate || entry.delegatedFromName) return true;
   if (entry.pointsOverride != null) return true;
   if (entry.notesEdited) return true;
+  if (entry.notesEdited === undefined && task && entry.notes && entry.notes !== task.notes) {
+    return (noteCounts?.get(noteKey(entry)) || 0) < COPIED_NOTE_MIN;
+  }
   return false;
 }
 
@@ -950,6 +977,7 @@ export function rebuildSingleTaskSchedule(taskId, task, anchorDate, existingSche
   if (startDate > endDate) return {};
 
   const futureDates = dateRange(startDate, endDate);
+  const noteCounts = countEntryNotes(existingSchedule);
   const updates = {};
 
   // 1. Find and null-out all future entries for this task — except completed
@@ -960,7 +988,7 @@ export function rebuildSingleTaskSchedule(taskId, task, anchorDate, existingSche
     for (const [ek, entry] of Object.entries(dayEntries)) {
       if (entry.taskId !== taskId) continue;
       if (completions && completions[ek]) continue;
-      if (isUserPinnedEntry(entry)) continue;
+      if (isUserPinnedEntry(entry, task, noteCounts)) continue;
       updates[`schedule/${dk}/${ek}`] = null;
     }
   }
@@ -973,7 +1001,7 @@ export function rebuildSingleTaskSchedule(taskId, task, anchorDate, existingSche
     const cleaned = {};
     for (const [ek, entry] of Object.entries(dayEntries)) {
       // Keep entries from other tasks, plus completed/user-pinned entries for this task
-      if (entry.taskId !== taskId || (completions && completions[ek]) || isUserPinnedEntry(entry)) {
+      if (entry.taskId !== taskId || (completions && completions[ek]) || isUserPinnedEntry(entry, task, noteCounts)) {
         cleaned[ek] = entry;
       }
     }
