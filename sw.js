@@ -9,8 +9,11 @@
 // Record every CACHE_NAME bump here so future readers can correlate cache
 // versions to phases/PRs.
 //
-// v381 (2027-01-01) — Notifications no longer use a shared key: sending checks the
+// v382 (2027-01-01) — Notifications no longer use a shared key: sending checks the
 // Google sign-in, and buttons use a one-request ticket from the notification.
+// v381 (2027-01-01) — Clean slate: old unfinished chores archived, points, badges and
+// streaks cleared, grades counting from Jan 1, schedule
+// rebuilt (now to a full month's end). Precaches shared/fresh-start.js.
 // v380 (2027-01-01) — Schedule refill judges each chore's own last date, so one
 // recently edited chore no longer hides that the rest have run out.
 // v379 (2027-01-01) — Always check for newer JS/CSS instead of trusting the
@@ -665,7 +668,7 @@
 //                     icons reverted SVG→emoji for consistency (matches admin +
 //                     user rewards). Calendar Customize "Default view" → "Last
 //                     used" full-width + 2×2. Bottom nav + More menu preserve ?env.
-const CACHE_NAME = 'family-hub-v381';
+const CACHE_NAME = 'family-hub-v382';
 
 const APP_SHELL = [
   '/',
@@ -707,6 +710,7 @@ const APP_SHELL = [
   // JS modules
   '/shared/firebase.js',
   '/shared/access-gate.js',
+  '/shared/fresh-start.js',
   '/shared/google-signin.js',
   '/shared/scheduler.js',
   '/shared/scoring.js',

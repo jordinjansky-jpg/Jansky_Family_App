@@ -5,6 +5,7 @@ import {
   todayKey, addDays, dateRange, dayOfWeek, isoWeekNumber,
   monthNumber, yearNumber, weekStart, weekEnd, monthStart, monthEnd, isWeekend
 } from './utils.js';
+import { FRESH_START } from './fresh-start.js';
 
 const SCHEDULE_DAYS = 90;
 
@@ -538,7 +539,9 @@ export function generateSchedule(tasks, people, settings, completions, existingS
   const weekendWeightMonthly = settings.weekendWeightMonthly ?? settings.weekendWeight ?? 3;
   const today = todayKey(timezone);
   const startDate = includeToday ? today : addDays(today, 1);
-  const endDate = addDays(today, SCHEDULE_DAYS);
+  // Run to the end of that month: a cut-off month would put every monthly task
+  // (and that week's weekly ones) on the one or two days it still has.
+  const endDate = monthEnd(addDays(today, SCHEDULE_DAYS));
   const futureDates = dateRange(startDate, endDate);
 
   // Strip uncompleted entries from existingSchedule for dates being rebuilt.
@@ -758,6 +761,10 @@ function placeWeeklyTask(taskId, task, futureDates, newSchedule, existingSchedul
     if (task.createdDate && weekDates[weekDates.length - 1] < task.createdDate) continue;
     if (isCompletedThisWeek(taskId, weekDates[0], completions, existingSchedule)) continue;
     if (isScheduledThisWeek(taskId, weekDates[0], newSchedule, existingSchedule)) continue;
+    // The clean slate fell mid-week and archived that week's unfinished chores.
+    // They restart the week after, instead of all landing on its last few days.
+    if (weekStart(weekDates[0]) < FRESH_START && !(task.createdDate >= FRESH_START)
+      && !weekDates.some(dk => dayOfWeek(dk) === task.dedicatedDay)) continue;
 
     // Per-day cooldown filtering: check each candidate day individually instead of
     // gating the entire week on the first day. A 4-day cooldown task completed on

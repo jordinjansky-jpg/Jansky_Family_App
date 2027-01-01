@@ -39,6 +39,7 @@
   <script>if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');</script>
 
   <script type="module">
+    import { gradedSnapshots, hasRedeemed } from './shared/fresh-start.js';
     import { initFirebase, isFirstRun, readSettings, writeSettings, readPeople, readTasks, readCategories, readCompletions, readAllSchedule, readAllSnapshots, readAllStreaks, readAllAchievements, onConnectionChange, writePerson, writeCompletion, onAllMessages, writeMessage, markMessageSeen, removeMessage, writeBankToken, markBankTokenUsed, readBank, writeMultiplier, readAllBalanceAnchors, readAllMessages, readMultipliers, readRewards, readAchievementDefs, writeAchievement, readAllActivityEarnings } from './shared/firebase.js';
     import { renderNavBar, initNavMore, initBottomNav, renderHeader, renderEmptyState, renderErrorState, renderBottomSheet, openDeviceThemeSheet, initOfflineBanner, initBell, initBanner, applyDataColors, renderScoreCard, renderSectionHead, renderPersonAvatar, renderAchievementBadge, renderSendMessageSheet, bindSendMessageSheet, renderHeatmap, readScoreboardCustomize } from './shared/components.js';
     import { applyTheme, loadCachedTheme, defaultThemeConfig, resolveTheme, applyTextSize, applyCategoryIconTone } from './shared/theme.js';
@@ -77,7 +78,8 @@
     const cats = catsObj || {};
     const comps = completions || {};
     const schedule = allSchedule || {};
-    const snapshots = allSnapshots || {};
+    // Grades start at the fresh start. Balances below use allSnapshots plus each person's anchor.
+    const snapshots = gradedSnapshots(allSnapshots);
     const streaks = allStreaks || {};
 
     // ── Person link mode (?person=Name) for per-user prefs ──
@@ -280,7 +282,7 @@
           weeklyGrade: weeklyGrade(p.id).grade,
           monthlyGrade: monthlyGrade(p.id).grade,
           dailyGrade: todayScore(p.id).grade,
-          hasRedeemed: Object.values(msgs).some(m => m.type === 'redemption-approved'),
+          hasRedeemed: hasRedeemed(msgs),
           personId: p.id,
           achievementDefs: activeDefs
         });
@@ -502,7 +504,7 @@
         // Priority 6: personal-best
         const trophySvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg>`;
         for (const b of board) {
-          const pb = personalBest(allSnapshots, b.person.id, today);
+          const pb = personalBest(snapshots, b.person.id, today);
           if (pb) {
             candidates.push({ priority: 6, html: `<div class="sb-highlight-row">${trophySvg} ${esc(b.person.name)} just set a personal best — ${pb.count} perfect days in ${esc(pb.monthLabel)}</div>` });
           }
@@ -511,7 +513,7 @@
         // Priority 7: day-of-week-pattern (lowest — only fills if other slots aren't full)
         const calSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
         for (const b of board) {
-          const pat = dayOfWeekPattern(allSnapshots, b.person.id);
+          const pat = dayOfWeekPattern(snapshots, b.person.id);
           if (pat) {
             candidates.push({ priority: 7, html: `<div class="sb-highlight-row">${calSvg} ${esc(b.person.name)} peaks on ${esc(pat.bestDay)}s (${pat.bestPct}%), dips on ${esc(pat.worstDay)}s (${pat.worstPct}%)</div>` });
           }
@@ -796,7 +798,7 @@
           totalEarned,
           tasksCompleted: 0,
           perfectDays: 0,
-          hasRedeemed: Object.values(personMsgsForCtx).some(m => m.type === 'redemption-approved'),
+          hasRedeemed: hasRedeemed(personMsgsForCtx),
         };
 
         const lockedCandidates = Object.entries(activeDefs)
