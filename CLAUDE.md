@@ -105,6 +105,7 @@ Do not skip these based on familiarity. Design drift happens when DESIGN.md is n
 - **Rendering:** Full re-render on data/filter changes — not incremental. Bottom sheets mount/unmount on each open/close.
 - **Imports:** Always relative paths with `.js` extension — bare imports break without a bundler.
 - **After any write:** `loadData(); render()` — never `location.reload()`.
+- **Browser cache:** Cloudflare sends our JS/CSS with a 4-hour `max-age` (zone setting, overrides `_headers`). `sw.js` works around it with `cache: 'no-cache'`. The first load after an update can still run old files.
 - **SW cache:** Bump `CACHE_NAME` in `sw.js` when files are added or renamed.
 - **Public repo:** never commit family emails, secrets or exported data.
 - **Worker deploy:** Not auto-deployed with `git push` — must run `wrangler deploy` separately.

@@ -1061,44 +1061,21 @@ export function rebuildSingleTaskSchedule(taskId, task, anchorDate, existingSche
 // ============================================================
 
 /**
- * Date the recurring schedule is full up to, or null if nothing is placed.
- *
- * Looks at each active task's own last entry, not the last entry overall: saving
- * one task rebuilds only that task 90 days out, which used to make a schedule
- * look healthy while every other chore had run dry. Daily tasks are judged by
- * the first to run out. Weekly/monthly use the median, since a few tasks with
- * long cooldowns or odd days can end early or late. One-time tasks and events
- * are ignored, and so are tasks that were never placed.
+ * Last date the generator has placed recurring (daily/weekly/monthly) work on,
+ * or null. One-time tasks and events are ignored — a dedicated date far in the
+ * future must not make an almost-exhausted schedule look healthy.
  */
 export function scheduleCoverageEnd(schedule, tasks) {
-  const lastByTask = {};
+  let last = null;
   for (const [dk, day] of Object.entries(schedule || {})) {
+    if (last && dk <= last) continue;
     for (const [ek, entry] of Object.entries(day || {})) {
-      if (ek.startsWith('_') || !entry || entry.type === 'event' || !entry.taskId) continue;
-      if (!lastByTask[entry.taskId] || dk > lastByTask[entry.taskId]) lastByTask[entry.taskId] = dk;
+      if (ek.startsWith('_') || !entry || entry.type === 'event') continue;
+      const rot = entry.rotationType || tasks?.[entry.taskId]?.rotation;
+      if (rot && rot !== 'once') { last = dk; break; }
     }
   }
-  const ends = { daily: [], weekly: [], monthly: [] };
-  for (const [taskId, task] of Object.entries(tasks || {})) {
-    if (task.status !== 'active' || !task.owners?.length || !lastByTask[taskId]) continue;
-    ends[task.rotation]?.push(lastByTask[taskId]);
-  }
-  const median = (list) => list.sort()[Math.floor((list.length - 1) / 2)];
-  const candidates = [ends.daily.sort()[0], median(ends.weekly), median(ends.monthly)].filter(Boolean);
-  return candidates.sort()[0] || null;
-}
-
-/**
- * True when today was missed by the generator: nothing on it at all, or none of
- * the every-day tasks. A stray leftover entry doesn't count as a filled day.
- */
-export function isDayUnfilled(schedule, tasks, dateKey) {
-  const entries = Object.entries(schedule?.[dateKey] || {}).filter(([ek, e]) => !ek.startsWith('_') && e).map(([, e]) => e);
-  if (entries.length === 0) return true;
-  const everyDay = Object.entries(tasks || {})
-    .filter(([, t]) => t.status === 'active' && t.owners?.length > 0 && t.rotation === 'daily' && !t.cooldownDays)
-    .map(([id]) => id);
-  return everyDay.length > 0 && !entries.some(e => everyDay.includes(e.taskId));
+  return last;
 }
 
 /**

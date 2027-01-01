@@ -591,6 +591,7 @@ export function initNavMore(sheetMount, getTheme, personOpts, familyOpts, onAppl
     tracker:    { id: 'tracker',    label: 'Tracker',  href: 'tracker.html',    icon: _svg('<line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line>') },
     admin:      { id: 'admin',      label: 'Admin',      href: 'admin.html',      icon: _svg('<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>') },
     activities: { id: 'activities', label: 'Activities', href: 'activities.html', icon: _svg('<path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>') },
+    signin:     { id: 'signin',     label: 'Sign-in',    href: 'signin.html',     icon: _svg('<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line>') },
   };
   const customizeItem = { id: 'customize', label: 'Customize', icon: _svg('<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>') };
 
@@ -600,9 +601,9 @@ export function initNavMore(sheetMount, getTheme, personOpts, familyOpts, onAppl
   // "Pages not in user's nav" + Admin + Customize, deduped against the current
   // page (no point linking to where you already are).
   const overflowPages = Object.values(ALL_PAGES).filter(p =>
-    !navTabs.includes(p.id) && p.id !== currentPage && p.id !== 'admin'
+    !navTabs.includes(p.id) && p.id !== currentPage && p.id !== 'admin' && p.id !== 'signin'
   );
-  const items = [...overflowPages, ALL_PAGES.admin, customizeItem];
+  const items = [...overflowPages, ALL_PAGES.admin, customizeItem, ALL_PAGES.signin];
 
   function openMoreSheet() {
     sheetMount.innerHTML = renderBottomSheet(

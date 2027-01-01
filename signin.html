@@ -22,11 +22,18 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script type="module">
-    import { initFirebase, awaitAuth } from './shared/firebase.js';
-    import { renderErrorState, renderEmptyState } from './shared/components.js';
-    import { escapeHtml } from './shared/utils.js';
-    import { applyTheme, resolveTheme } from './shared/theme.js';
-    import { GOOGLE_CLIENT_ID, startGoogleSignIn, takeGoogleAnswer, safeReturnPath, isIosHomeScreenApp } from './shared/google-signin.js';
+    // Replace any copies this browser is still holding from an older version
+    // before loading them: an old firebase.js swaps the Google sign-in for an
+    // anonymous one the next time Home opens. Must run before the imports.
+    await Promise.all(['firebase', 'components', 'utils', 'theme', 'state', 'category-icons', 'google-signin', 'access-gate']
+      .map((f) => fetch(`/shared/${f}.js`, { cache: 'reload' }).then((r) => r.text()).catch(() => {})));
+    navigator.serviceWorker?.register('/sw.js').then((reg) => reg.update()).catch(() => {});
+
+    const { initFirebase, awaitAuth } = await import('./shared/firebase.js');
+    const { renderErrorState, renderEmptyState } = await import('./shared/components.js');
+    const { escapeHtml } = await import('./shared/utils.js');
+    const { applyTheme, resolveTheme } = await import('./shared/theme.js');
+    const { GOOGLE_CLIENT_ID, startGoogleSignIn, takeGoogleAnswer, safeReturnPath, isIosHomeScreenApp } = await import('./shared/google-signin.js');
 
     applyTheme(resolveTheme());
     const root = document.getElementById('app');
@@ -47,7 +54,8 @@
       } else if (answer) {
         ask("Sign-in didn't finish", 'Nothing was changed. Try it again.' + safariHint, answer.returnPath);
       } else if (auth.currentUser?.email) {
-        root.innerHTML = renderEmptyState('', 'This device is ready', `Signed in as ${escapeHtml(auth.currentUser.email)}.`);
+        root.innerHTML = renderEmptyState('', 'This device is ready', `Signed in as ${escapeHtml(auth.currentUser.email)}.`)
+          + '<div class="error-state"><a class="error-state__retry" href="/index.html">Back to Home</a></div>';
       } else if (!GOOGLE_CLIENT_ID) {
         root.innerHTML = renderEmptyState('', 'Sign-in is not turned on yet', 'Nothing to do here for now.');
       } else {

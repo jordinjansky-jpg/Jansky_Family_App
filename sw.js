@@ -9,8 +9,8 @@
 // Record every CACHE_NAME bump here so future readers can correlate cache
 // versions to phases/PRs.
 //
-// v379 (2027-01-01) — Schedule refill judges each chore's own last date, so one
-// recently edited chore no longer hides that the rest have run out.
+// v379 (2027-01-01) — Always check for newer JS/CSS instead of trusting the
+// browser's 4-hour copy. Signing in with Google was undone by an old firebase.js.
 // v378 (2027-01-01) — Google sign-in for the database: precaches
 //                     signin.html, shared/access-gate.js, shared/google-signin.js.
 // v377 (2026-06-16) — Calendar event form: the "+ End date" chip is now
@@ -732,7 +732,8 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME)
       .then((cache) => Promise.all(
         APP_SHELL.map((url) =>
-          cache.add(url).catch((err) => console.warn('[SW] Failed to cache:', url, err.message))
+          // reload: skip copies the browser is holding from the last version
+          cache.add(new Request(url, { cache: 'reload' })).catch((err) => console.warn('[SW] Failed to cache:', url, err.message))
         )
       ))
       .then(() => self.skipWaiting())
@@ -801,8 +802,13 @@ self.addEventListener('fetch', (event) => {
   // Network-first: try network, fall back to cache for offline support.
   // Navigations to a route we never cached fall back to the app shell
   // (index.html) instead of the browser's offline error page.
+  // Cloudflare tells browsers to hold our JS/CSS for 4 hours, so after an update
+  // a device ran old and new files mixed. no-cache = ask the server every time
+  // (a cheap "not changed" when it hasn't). Navigations can't take the option
+  // and don't need it: pages are sent with max-age=0.
+  const ownFile = url.origin === self.location.origin && event.request.mode !== 'navigate';
   event.respondWith(
-    fetch(event.request).then((response) => {
+    fetch(event.request, ownFile ? { cache: 'no-cache' } : undefined).then((response) => {
       if (response.ok) {
         const clone = response.clone();
         caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));

@@ -468,6 +468,7 @@ Tap toggles completion. Long-press elsewhere on card opens detail sheet.
 ### 5.14 Bottom nav
 - 5 slots max — never exceeded. Adding a slot requires retiring one.
 - **Slot 1 (Home) and slot 5 (More) are locked**. Slots 2, 3, 4 are user-pickable from Kitchen / Calendar / Scoreboard / Rewards / Tracker via the Customize sheet (see §10.4 Nav buttons editor). Default order: `kitchen / scoreboard / rewards`. The two pages not picked into nav automatically populate the More menu.
+- The More menu always ends with Admin, Customize and **Sign-in**. Sign-in opens `signin.html`, which says which Google account this device uses, so it can be checked from inside a home screen app.
 - Height 68px + safe-area-inset-bottom.
 - Frosted glass (`backdrop-filter: blur(14px)`).
 - Active item: `--accent` color + slightly heavier stroke.
