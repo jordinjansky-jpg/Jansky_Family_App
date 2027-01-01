@@ -107,7 +107,7 @@ Do not skip these based on familiarity. Design drift happens when DESIGN.md is n
 - **After any write:** `loadData(); render()` — never `location.reload()`.
 - **Browser cache:** Cloudflare sends our JS/CSS with a 4-hour `max-age` (zone setting, overrides `_headers`). `sw.js` works around it with `cache: 'no-cache'`. The first load after an update can still run old files.
 - **SW cache:** Bump `CACHE_NAME` in `sw.js` when files are added or renamed.
-- **Private repo since 2027-01-01, but everything the browser loads is still readable:** never commit family emails, secrets or exported data.
+- **Public repo:** never commit family emails, secrets or exported data.
 - **Worker deploy:** Not auto-deployed with `git push` — must run `wrangler deploy` separately.
 - **Form pattern:** Compose from `fs-*` primitives in `shared/components.js` — `renderFormFooter`, `renderFormSheetHeader`, `renderDateInput`+`bindDateInput`, `renderTimeInput`, `renderChipPicker`+`bindChipPicker`, `renderEmojiPicker`+`bindEmojiPicker`, `renderColorButton`+`initColorButton`, `renderSwitchToggle`, `renderHelperText`. Sub-sheets: `openIcalUrlSubsheet`, `openEventPhotoSourceSheet`, `openRepeatSubsheet`. Read DESIGN.md §5.23 v2 + §13.13 before building any form.
 
