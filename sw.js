@@ -9,6 +9,8 @@
 // Record every CACHE_NAME bump here so future readers can correlate cache
 // versions to phases/PRs.
 //
+// v379 (2027-01-01) — Schedule refill judges each chore's own last date, so one
+// recently edited chore no longer hides that the rest have run out.
 // v378 (2027-01-01) — Google sign-in for the database: precaches
 //                     signin.html, shared/access-gate.js, shared/google-signin.js.
 // v377 (2026-06-16) — Calendar event form: the "+ End date" chip is now
@@ -659,7 +661,7 @@
 //                     icons reverted SVG→emoji for consistency (matches admin +
 //                     user rewards). Calendar Customize "Default view" → "Last
 //                     used" full-width + 2×2. Bottom nav + More menu preserve ?env.
-const CACHE_NAME = 'family-hub-v378';
+const CACHE_NAME = 'family-hub-v379';
 
 const APP_SHELL = [
   '/',
