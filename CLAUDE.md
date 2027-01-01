@@ -82,6 +82,7 @@ Do not skip these based on familiarity. Design drift happens when DESIGN.md is n
 ├── workers/kitchen-import.js     ← Cloudflare Worker — AI categorize, recipe import, future handlers
 ├── shared/
 │   ├── firebase.js               ← ONLY module that touches DB (~25 exports)
+│   ├── fresh-start.js            ← Jan 1 2027 clean slate: start date, one-time archive, what still counts
 │   ├── access-gate.js            ← "Not signed in" page shown when the database refuses a device
 │   ├── google-signin.js          ← Full-page Google redirect (no popups, for home screen apps)
 │   ├── components.js             ← All reusable HTML + form-system primitives (~4,000 lines)

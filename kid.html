@@ -52,6 +52,7 @@
   <script type="module">
     import { initFirebase, isFirstRun, readSettings, readPeople, readTasks, readCategories, readAllSchedule, writeCompletion, removeCompletion, writeTask, writePerson, multiUpdate, onCompletions, onScheduleDay, readOnce, readStreaks, onConnectionChange, readRewards, readMessages, readBank, readWishlist, readAchievements, writeAchievement, markAchievementSeen, writeMessage, markMessageSeen, markBankTokenUsed, onMessages, onBank, readAllSnapshots, readAllBalanceAnchors, readMultipliers, updateData, readCompletions, removeData, writeBankToken, removeMessagesByEntryKey, removeLatestBankToken, writeSnapshot, readAchievementDefs, readKitchenPlan, readKitchenRecipes, readAllActivityEarnings, readNotificationPrefs, writePushSubscription } from './shared/firebase.js';
     import { silentAutoResubscribe } from './shared/push-client.js';
+    import { gradedSnapshots, hasRedeemed as redeemedSinceStart } from './shared/fresh-start.js';
     import { renderProgressBar, renderTaskCard, renderTimeHeader, renderOverdueBanner, renderCelebration, renderUndoToast, renderGradeBadge, renderBottomSheet, renderEmptyState, initOfflineBanner, showConfirm, showToast, applyDataColors, renderMealDetailSheet, openDeviceThemeSheet, openDatePicker } from './shared/components.js';
     import { closeTaskSheet as closeTaskSheetShared, startLongPressTimer, recordTap, bindEscapeToClose, bindTaskRowGesture } from './shared/dom-helpers.js';
     import { applyTheme, loadCachedTheme, defaultThemeConfig, resolveTheme, applyTaskDisplayPrefs, applyTextSize, applyCategoryIconTone } from './shared/theme.js';
@@ -167,8 +168,8 @@
         const monthS = monthStart(today);
         const monthE = monthEnd(today);
 
-        const weekAgg = periodGrade(allSnapshots, kid.id, weekS, weekE);
-        const monthAgg = periodGrade(allSnapshots, kid.id, monthS, monthE);
+        const weekAgg = periodGrade(gradedSnapshots(allSnapshots), kid.id, weekS, weekE);
+        const monthAgg = periodGrade(gradedSnapshots(allSnapshots), kid.id, monthS, monthE);
 
         // Get today's grade for achievement checking
         const todaySchedule = (await readOnce(`schedule/${today}`)) || {};
@@ -180,7 +181,7 @@
         const todayScoreResult = dailyScore(todayEntries, todayCompletions, tasks, cats, settings, today, today);
         const todayGrade = todayScoreResult.grade || 'F';
 
-        const hasRedeemed = Object.values(messages).some(m => m.type === 'redemption-approved');
+        const hasRedeemed = redeemedSinceStart(messages);
 
         const newAchievements = checkNewAchievements({
           streak: kidStreak.current,
@@ -218,7 +219,7 @@
           messages = freshMessages;
           const { balance: freshBal, totalEarned: freshTotal } = calculateBalance(kid.id, allSnapshots, freshMessages, anchor, multipliers, tz, allActivityEarnings);
           balance = freshBal;
-          const freshHasRedeemed = Object.values(freshMessages).some(m => m.type === 'redemption-approved');
+          const freshHasRedeemed = redeemedSinceStart(freshMessages);
           const freshSched = (await readOnce(`schedule/${today}`)) || {};
           const freshKidEntries = {};
           for (const [k, e] of Object.entries(freshSched)) {
@@ -226,8 +227,8 @@
           }
           const freshComps = await readCompletions();
           const freshScore = dailyScore(freshKidEntries, freshComps, tasks, cats, settings, today, today);
-          const freshWeek = periodGrade(allSnapshots, kid.id, weekS, weekE);
-          const freshMonth = periodGrade(allSnapshots, kid.id, monthS, monthE);
+          const freshWeek = periodGrade(gradedSnapshots(allSnapshots), kid.id, weekS, weekE);
+          const freshMonth = periodGrade(gradedSnapshots(allSnapshots), kid.id, monthS, monthE);
 
           const newKeys = checkNewAchievements({
             streak: freshStreak.current,
@@ -1124,7 +1125,7 @@
 
             // Add snapshot daily earnings
             if (allSnapshots) {
-              for (const [dateKey, snapshotPeople] of Object.entries(allSnapshots)) {
+              for (const [dateKey, snapshotPeople] of Object.entries(gradedSnapshots(allSnapshots))) {
                 const snap = snapshotPeople?.[kid.id];
                 if (!snap) continue;
                 const mult = multipliers?.[dateKey]?.[kid.id]?.multiplier || 1;

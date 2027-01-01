@@ -11,6 +11,7 @@ const KITCHEN_WORKER_URL = 'https://kitchen-import.jordin-jansky.workers.dev';
 import { isComplete, filterByPerson, filterEventsByPerson, getEventsForDate, getEventsForRange, sortEvents, dayProgress, getOverdueEntries, getOverdueCooldownTaskIds, isAllDone, sortEntries, groupBySectionsTOD, normalizeTaskGrouping } from './shared/state.js';
 import { bindTaskRowGesture, closeTaskSheet as closeTaskSheetShared, startLongPressTimer, recordTap, withButtonLock, bindEscapeToClose } from './shared/dom-helpers.js';
 import { basePoints, dailyScore, dailyPossible, gradeDisplay, computeRollover } from './shared/scoring.js';
+import { buildFreshStart } from './shared/fresh-start.js';
 import { buildScheduleUpdates, getRotationOwner, rebuildSingleTaskSchedule, needsScheduleTopUp, isDayUnfilled } from './shared/scheduler.js';
 import { silentAutoResubscribe } from './shared/push-client.js';
 import { readNotificationPrefs, writePushSubscription as writePushSubscriptionFb, readRecipeImage } from './shared/firebase.js';
@@ -3559,7 +3560,7 @@ function openAddMenu() {
     { key: 'event', label: 'New Event', icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>' },
     { key: 'task', label: 'New Task', icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>' },
     { key: 'meal', label: 'New Meal',
-      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7a3 3 0 0 0 6 0V2M6 9v13M14 2v20M18 2c-2 2-3 4-3 7s1 4 3 4v9"/></svg>' }
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7a3 3 0 0 0 6 0V2M6 9v13M14 2v20M18 2c-2 2-3 4-3 7s1 4 3 4v9"/></svg>' },
   ];
   const html = renderAddMenu(options);
   taskSheetMount.innerHTML = renderBottomSheet(html);
@@ -3670,6 +3671,23 @@ async function runRollover() {
   }
 }
 
+// Once, ever: archive unfinished old chores and clear points, badges and streaks,
+// and rebuild the schedule.
+async function runFreshStart() {
+  if (await readOnce('meta/freshStart')) return;
+  const [schedule, completions, balanceAnchors, achievements, streaks] = await Promise.all([
+    readAllSchedule(), readOnce('completions'), readOnce('balanceAnchors'), readOnce('achievements'), readOnce('streaks'),
+  ]);
+  const updates = buildFreshStart({ schedule, completions, personIds: people.map(p => p.id), balanceAnchors, achievements, streaks });
+  // Lay out every chore again from tomorrow on, without the archived ones.
+  const kept = Object.fromEntries(Object.entries(schedule || {}).map(([dk, day]) =>
+    [dk, Object.fromEntries(Object.entries(day || {}).filter(([ek]) => updates[`schedule/${dk}/${ek}`] !== null))]));
+  Object.assign(updates, buildScheduleUpdates(tasks, people, settings, completions || {}, kept, undefined, catsObj));
+  await multiUpdate(updates);
+  await loadData();
+  render();
+}
+
 // The schedule only grows when it is rebuilt (task save / admin button), so it
 // ran dry 90 days after the last rebuild. Extend it on open when it gets short.
 async function topUpSchedule() {
@@ -3767,7 +3785,7 @@ subscribeSchedule(viewDate);
 await loadData();
 // listeners will trigger debouncedRender; run render immediately for first paint
 render();
-runRollover(); // fire-and-forget, don't block UI
+runRollover().then(runFreshStart).catch((err) => console.error('[fresh start]', err)); // don't block UI
 topUpSchedule(); // fire-and-forget, no-op unless the schedule is running short
 syncIcalFeeds(); // fire-and-forget, cooldown-gated
 
